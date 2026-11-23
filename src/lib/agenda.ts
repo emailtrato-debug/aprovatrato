@@ -96,9 +96,27 @@ function proximaOcorrencia(componente: ICAL.Component, excecoes: ICAL.Component[
   return null;
 }
 
+/**
+ * Antes de interpretar o iCal, separa só o que importa para este cliente: o cabeçalho, os fusos horários e os eventos
+ * cujo título é "Reunião | Trato x <Cliente>" (mais as remarcações do mesmo evento). Ler a agenda inteira a cada visita
+ * gasta processamento demais na Cloudflare (erro 1102); com o filtro, só alguns eventos passam pelo interpretador.
+ */
+export function filtrarIcs(texto: string, cliente: Pick<Cliente, "nome">): string {
+  const blocos = texto.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) ?? [];
+  const cabecalho = texto.slice(0, texto.indexOf("BEGIN:VEVENT") === -1 ? texto.length : texto.indexOf("BEGIN:VEVENT"));
+  const unfold = (b: string) => b.replace(/\r?\n[ \t]/g, "");
+  const uidDe = (b: string) => unfold(b).match(/^UID[^:\n]*:(.*)$/im)?.[1]?.trim() ?? "";
+  const tituloDe = (b: string) => unfold(b).match(/^SUMMARY[^:\n]*:(.*)$/im)?.[1]?.trim() ?? "";
+  const uids = new Set(blocos.filter((b) => tituloDoCliente(tituloDe(b), cliente)).map(uidDe));
+  const escolhidos = blocos.filter((b) => uids.has(uidDe(b)));
+  const fusos = texto.match(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE/g) ?? [];
+  const base = cabecalho.includes("BEGIN:VCALENDAR") ? cabecalho : "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n";
+  return [base.trimEnd(), ...fusos, ...escolhidos, "END:VCALENDAR"].join("\r\n") + "\r\n";
+}
+
 /** Lê o texto iCal e devolve a próxima reunião do cliente. Separado do download para poder ser testado. */
 export function proximaReuniaoNoIcs(texto: string, cliente: Pick<Cliente, "nome">, agora = new Date()): (Reuniao & { inicio: number }) | null {
-  const raiz = new ICAL.Component(ICAL.parse(texto));
+  const raiz = new ICAL.Component(ICAL.parse(filtrarIcs(texto, cliente)));
   const eventos = raiz.getAllSubcomponents("vevent");
 
   // Remarcações de uma ocorrência (RECURRENCE-ID) ficam presas ao evento original (mesmo UID).
@@ -140,7 +158,18 @@ function enderecosDaAgenda(): string[] {
 }
 
 /** Próxima reunião marcada com este cliente em qualquer das agendas. Sem agenda configurada (ou com falha), devolve null e o portal segue normal. */
+const memoria = new Map<string, { ate: number; valor: Reuniao | null }>();
+const TTL_MS = 5 * 60 * 1000;
+
 export async function proximaReuniao(cliente: Cliente): Promise<Reuniao | null> {
+  const guardado = memoria.get(cliente.slug);
+  if (guardado && guardado.ate > Date.now()) return guardado.valor;
+  const valor = await lerReuniao(cliente);
+  memoria.set(cliente.slug, { ate: Date.now() + TTL_MS, valor });
+  return valor;
+}
+
+async function lerReuniao(cliente: Cliente): Promise<Reuniao | null> {
   const lidas = await Promise.all(
     enderecosDaAgenda().map(async (url) => {
       try {
