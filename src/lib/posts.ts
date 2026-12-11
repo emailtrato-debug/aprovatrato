@@ -93,6 +93,7 @@ function midiasDoComentario(c: CuComentario): Midia[] {
         midia: {
           tipo: video ? "video" : "imagem",
           url: urlDaMidia(url),
+          arquivo: nome.split(/[\\/?#]/).filter(Boolean).pop() ?? undefined,
           miniatura: urlDaMidia(miniatura ?? (video ? null : url)),
           largura: typeof obj.width === "number" ? obj.width : undefined,
           altura: typeof obj.height === "number" ? obj.height : undefined,

@@ -39,7 +39,7 @@ Regras que valem sempre:
 - Para escrever ao cliente pela conversa do post, comente com `#cliente`.
 
 O que o cliente faz no portal e o que acontece no ClickUp:
-- **Aprovar**: status vai para APROVADO.
+- **Aprovar**: status vai para APROVADO e **a task volta para a social** (quem, de `SOCIAL` em `src/lib/equipe.ts`, comentou por último; se ninguém, as duas). Os designers saem dos responsáveis e um comentário marca (@) a social, para aparecer nas notificações do ClickUp.
 - **Voltar atrás**: num post APROVADO, o cliente pode "Voltar para aprovação" (status volta para EM APROVAÇÃO (CLIENTE)) ou "Pedir ajuste". Num post em AJUSTE, "Cancelar pedido de ajuste" também volta para EM APROVAÇÃO (CLIENTE). Entra na task um comentário `Comentário do cliente via portal · Voltou atrás` marcando os responsáveis, e é esse comentário que faz o pedido de ajuste anterior deixar de valer na tela. Post já NO AR (PUBLICADO/FINALIZADO) não pode mais ser mudado pelo cliente.
 - **Copiar link do post**: botão no próprio post (cliente e equipe), copia `/c/<cliente>/p/<id>`.
 - **Pedir ajuste**: o cliente marca Arte, Legenda e/ou Data e escreve o comentário (obrigatório). O comentário entra na task como `Comentário do cliente via portal · Ajuste em: Arte, Legenda` seguido do texto, e o status vai para AJUSTE.

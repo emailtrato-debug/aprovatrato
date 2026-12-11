@@ -34,7 +34,38 @@ const NOTA: Record<string, string> = {
   "no-ar": "Este post já está no ar.",
 };
 
-function Carrossel({ midias }: { midias: Midia[] }) {
+/** Link que faz o navegador salvar a mídia. "base" vira o nome do arquivo (ex.: "Trato - Post do mês - 2.jpg"). */
+function linkDeDownload(m: Midia, base: string, indice: number, total: number): string {
+  const ext = (m.arquivo ?? "").match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? (m.tipo === "video" ? ".mp4" : ".jpg");
+  const nome = `${base}${total > 1 ? ` - ${indice + 1}` : ""}${ext}`;
+  if (!m.url.startsWith("/api/midia?")) return m.url;
+  return `${m.url}&baixar=1&n=${encodeURIComponent(nome)}`;
+}
+
+/** Dispara os downloads um de cada vez (o navegador pode perguntar se permite vários arquivos). */
+function baixarTodas(midias: Midia[], base: string) {
+  midias.forEach((m, i) => {
+    setTimeout(() => {
+      const a = document.createElement("a");
+      a.href = linkDeDownload(m, base, i, midias.length);
+      a.download = "";
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }, i * 700);
+  });
+}
+
+function IconeBaixar() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M2.5 13.5h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Carrossel({ midias, base }: { midias: Midia[]; base: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [atual, setAtual] = useState(0);
   const total = midias.length;
@@ -88,6 +119,14 @@ function Carrossel({ midias }: { midias: Midia[] }) {
             <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-semibold tracking-wider text-white">
               {atual + 1}/{total}
             </span>
+            <a
+              href={linkDeDownload(midias[atual] ?? midias[0], base, atual, total)}
+              download
+              aria-label={`Baixar imagem ${atual + 1} de ${total}`}
+              className="toque absolute bottom-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 text-[12px] font-semibold text-ink shadow-md"
+            >
+              <IconeBaixar /> Baixar esta
+            </a>
             {atual > 0 && (
               <button
                 aria-label="Imagem anterior"
@@ -179,6 +218,7 @@ export function PostDetalhe({ post, anterior, proximo, posicao, onFechar, onIr, 
     }
   };
 
+  const nomeBase = `${unico?.nome ? `${unico.nome} - ` : ""}${post.titulo}`.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 90);
   const aguardando = post.estado === "aguardando";
   const numero = post.numero ? String(post.numero).padStart(2, "0") : null;
   const rotuloNav = (p: Post | null, fallback: string) => (p?.numero ? `POST ${String(p.numero).padStart(2, "0")}` : fallback);
@@ -246,7 +286,7 @@ export function PostDetalhe({ post, anterior, proximo, posicao, onFechar, onIr, 
           {/* Arte */}
           <div className="flex items-start justify-center bg-soft px-3 pb-5 pt-3 md:items-center md:px-12 md:py-10">
             <div className="w-full max-w-[460px]">
-              <Carrossel key={post.id} midias={post.midias} />
+              <Carrossel key={post.id} midias={post.midias} base={nomeBase} />
             </div>
           </div>
 
@@ -272,6 +312,18 @@ export function PostDetalhe({ post, anterior, proximo, posicao, onFechar, onIr, 
                 >
                   <IconeLink />
                   {linkCopiado ? "Link copiado" : "Copiar link do post"}
+                </button>
+              )}
+              {post.midias.length > 0 && (
+                <button
+                  onClick={() => {
+                    baixarTodas(post.midias, nomeBase);
+                    if (post.midias.length > 1) onAviso(`Baixando ${post.midias.length} arquivos. Se o navegador perguntar, permita vários downloads.`);
+                  }}
+                  className="toque btn-contorno -my-1 inline-flex items-center gap-1.5 rounded-full border border-ink/25 px-3.5 text-[13px]"
+                >
+                  <IconeBaixar />
+                  {post.midias.length > 1 ? `Baixar as ${post.midias.length} artes` : post.midias[0].tipo === "video" ? "Baixar vídeo" : "Baixar arte"}
                 </button>
               )}
             </div>

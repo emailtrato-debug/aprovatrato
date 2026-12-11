@@ -32,6 +32,12 @@ export async function GET(req: Request) {
     if (v) saida.set(h, v);
   }
   saida.set("Cache-Control", "public, max-age=86400");
+  // ?baixar=1: o navegador salva o arquivo em vez de abrir. "n" é só o nome sugerido (limpo aqui).
+  if (p.get("baixar") === "1") {
+    const nome = (p.get("n") ?? "arte").replace(/[\u0000-\u001f"\\/:*?<>|]+/g, "-").trim().slice(0, 120) || "arte";
+    const ascii = nome.normalize("NFD").replace(/[^\x20-\x7e]/g, "");
+    saida.set("Content-Disposition", `attachment; filename="${ascii || "arte"}"; filename*=UTF-8''${encodeURIComponent(nome)}`);
+  }
   saida.set("X-Content-Type-Options", "nosniff");
   saida.set("Content-Security-Policy", "default-src 'none'; sandbox");
   return new Response(res.body, { status: res.status, headers: saida });

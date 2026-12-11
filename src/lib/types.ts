@@ -8,6 +8,8 @@ export type Midia = {
   url: string;
   /** Versão leve para grades e calendário. Pode ser nula em vídeos sem capa. */
   miniatura: string | null;
+  /** Nome original do arquivo no ClickUp (para o download). */
+  arquivo?: string;
   largura?: number;
   altura?: number;
 };

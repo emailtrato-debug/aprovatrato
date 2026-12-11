@@ -5,7 +5,7 @@ import { clientePorSlug, type Cliente } from "@/lib/clients";
 import {
   atualizarResponsaveis, atualizarStatus, comentariosSemCache, criarComentario, obterTask, statusDaLista, tagLista, tagTask, type CuTaskResumo,
 } from "@/lib/clickup";
-import { DESIGNERS } from "@/lib/equipe";
+import { DESIGNERS, SOCIAL } from "@/lib/equipe";
 import { registrar, type EventoLog } from "@/lib/log";
 import { ESTADOS, estadoParaCliente, marcosDaArte } from "@/lib/posts";
 import type { EstadoPost, Mensagem } from "@/lib/types";
@@ -102,16 +102,42 @@ function novaMensagem(id: string | number, cliente: Cliente, texto: string): Men
   return { id: String(id), autor: "cliente", nome: cliente.nome, data: new Date().toISOString(), texto };
 }
 
+/**
+ * Depois de aprovado, a task volta para a social: ela entra como responsável, os designers saem e um
+ * comentário a marca (@), para o aviso aparecer nas notificações do ClickUp. A aprovação já foi gravada
+ * antes: uma falha aqui só é registrada no log, o cliente não vê erro.
+ */
+async function devolverParaSocial(task: CuTaskResumo, comentarios: Awaited<ReturnType<typeof comentariosSemCache>>): Promise<string> {
+  const ultimo = [...comentarios].sort((x, y) => Number(y.date) - Number(x.date)).find((m) => SOCIAL.some((s) => s.id === m.user?.id));
+  const destino = ultimo ? SOCIAL.filter((s) => s.id === ultimo.user?.id) : SOCIAL;
+  const ids = destino.map((s) => s.id);
+  const nomes = destino.map((s) => s.nome).join(" e ");
+  const atuais = (task.assignees ?? []).map((x) => x.id).filter((id) => Number.isFinite(id));
+  const falhas: string[] = [];
+  try {
+    await atualizarResponsaveis(task.id, ids.filter((id) => !atuais.includes(id)), atuais.filter((id) => DESIGNERS.some((d) => d.id === id)));
+  } catch (e) {
+    falhas.push(`responsável não trocado: ${e instanceof Error ? e.message : e}`);
+  }
+  try {
+    await criarComentario(task.id, "Aprovado pelo cliente via portal ✅", "Pode seguir para o agendamento.", ids);
+  } catch (e) {
+    falhas.push(`aviso não enviado: ${e instanceof Error ? e.message : e}`);
+  }
+  return falhas.length ? `aprovado, mas ${falhas.join("; ")}` : `task devolvida a ${nomes}`;
+}
+
 // ------------------------------------------------------------------------------------
 
 export async function aprovarPost(slug: string, taskId: string): Promise<Resultado> {
   const base = { cliente: clientePorSlug(slug)?.nome ?? slug, postId: taskId, acao: "aprovar" as const };
   return executar(base, async () => {
-    const { cliente, task } = await validar(slug, taskId, ["aguardando"]);
+    const { cliente, task, comentarios } = await validar(slug, taskId, ["aguardando"]);
     const status = await nomeDoStatus(cliente, task, "aprovado");
     await atualizarStatus(task.id, status);
+    const detalhe = await devolverParaSocial(task, comentarios);
     atualizarCache(cliente, task.id);
-    await registrar({ cliente: cliente.nome, postId: task.id, postTitulo: task.name, acao: "aprovar", resultado: "ok" });
+    await registrar({ cliente: cliente.nome, postId: task.id, postTitulo: task.name, acao: "aprovar", resultado: "ok", detalhe });
     return { ok: true, estado: "aprovado" };
   });
 }
